@@ -2,6 +2,7 @@ let hashrateChart;
 const maxDataPoints = 20;
 const hashrateData = [];
 const labelsData = [];
+let isDraggingSlider = false;
 
 document.addEventListener('DOMContentLoaded', () => {
     initChart();
@@ -11,6 +12,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const tempSlider = document.getElementById('tempSlider');
     const sliderVal = document.getElementById('sliderVal');
     const saveTempBtn = document.getElementById('saveTempBtn');
+
+    // Track slider drag state to prevent server overwrites mid-drag
+    tempSlider.addEventListener('mousedown', () => isDraggingSlider = true);
+    tempSlider.addEventListener('mouseup', () => isDraggingSlider = false);
+    tempSlider.addEventListener('touchstart', () => isDraggingSlider = true, { passive: true });
+    tempSlider.addEventListener('touchend', () => isDraggingSlider = false);
 
     tempSlider.addEventListener('input', (e) => {
         sliderVal.textContent = `${e.target.value}°C`;
@@ -26,10 +33,13 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             const data = await res.json();
             if (data.success) {
+                isDraggingSlider = false;
                 alert(`Thermal limit updated to ${threshold}°C`);
+            } else if (data.error) {
+                alert(`Error: ${data.error}`);
             }
         } catch(e) {
-            console.error(e);
+            console.error('Failed to update thermal limit:', e);
         }
     });
 
@@ -79,6 +89,7 @@ function initChart() {
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            animation: false, // Disable heavy re-animations on continuous 3s polling
             plugins: {
                 legend: { display: false }
             },
@@ -100,19 +111,29 @@ function initChart() {
 async function fetchStats() {
     try {
         const response = await fetch('/api/stats');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-
         updateTelemetry(data);
     } catch (err) {
         console.error('Error fetching telemetry:', err);
+        const badge = document.getElementById('sysStatusBadge');
+        if (badge) {
+            badge.textContent = 'OFFLINE';
+            badge.className = 'badge-warning';
+        }
     }
 }
 
 function updateTelemetry(data) {
+    // Update Pool Explorer link and wallet display with wallet
     if (data.wallet) {
         const poolLink = document.getElementById('poolExplorerLink');
         if (poolLink) {
             poolLink.href = `https://moneroocean.stream/#/dashboard?wallet=${data.wallet}`;
+        }
+        const walletDisplay = document.getElementById('walletDisplay');
+        if (walletDisplay) {
+            walletDisplay.textContent = `${data.wallet.substring(0, 8)}...${data.wallet.slice(-6)}`;
         }
     }
 
@@ -120,14 +141,18 @@ function updateTelemetry(data) {
     const temp = data.temp || 45;
     document.getElementById('tempVal').textContent = `${temp} °C`;
     document.getElementById('throttleLimitVal').textContent = `${data.maxTempThreshold}°C`;
-    document.getElementById('tempSlider').value = data.maxTempThreshold;
-    document.getElementById('sliderVal').textContent = `${data.maxTempThreshold}°C`;
+
+    // Only update slider if user is NOT actively dragging it
+    if (!isDraggingSlider) {
+        document.getElementById('tempSlider').value = data.maxTempThreshold;
+        document.getElementById('sliderVal').textContent = `${data.maxTempThreshold}°C`;
+    }
 
     const tempBarPercent = Math.min(Math.max((temp / 100) * 100, 10), 100);
     const tempBar = document.getElementById('tempBar');
     tempBar.style.width = `${tempBarPercent}%`;
 
-    if (temp >= data.maxTempThreshold) {
+    if (temp >= data.maxTempThreshold || data.isThrottled) {
         tempBar.style.background = '#ff0844';
         document.getElementById('sysStatusBadge').textContent = 'THROTTLED';
         document.getElementById('sysStatusBadge').className = 'badge-warning';
@@ -157,8 +182,8 @@ function updateTelemetry(data) {
 
     // MoneroOcean pool stats
     if (data.moneroocean && !data.moneroocean.error) {
-        const pending = (data.moneroocean.amtDue / 1000000000000) || 0;
-        const paid = (data.moneroocean.amtPaid / 1000000000000) || 0;
+        const pending = (data.moneroocean.amtDue / 1e12) || 0;
+        const paid = (data.moneroocean.amtPaid / 1e12) || 0;
 
         document.getElementById('pendingBalance').textContent = `${pending.toFixed(6)} XMR`;
         document.getElementById('totalPaidVal').textContent = `${paid.toFixed(4)} XMR`;
@@ -173,5 +198,5 @@ function updateTelemetry(data) {
     labelsData.push(now);
     hashrateData.push(currentHashrate);
 
-    hashrateChart.update();
+    hashrateChart.update('none'); // Efficient no-animation update
 }

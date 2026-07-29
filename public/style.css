@@ -415,3 +415,17 @@ input[type="range"] {
     border-radius: 20px;
     font-weight: 600;
 }
+
+.badge-warning {
+    background: rgba(255, 8, 68, 0.15);
+    color: var(--accent-orange) !important;
+    padding: 0.2rem 0.6rem;
+    border-radius: 20px;
+    font-weight: 600;
+    animation: pulse-warn 1.5s infinite;
+}
+
+@keyframes pulse-warn {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}

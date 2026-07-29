@@ -5,6 +5,15 @@
 
 set -e
 
+# Trap for clean shutdown — kill background server on exit/interrupt
+cleanup() {
+    echo ""
+    echo "🛑 Shutting down..."
+    [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null && echo "   Dashboard server stopped (PID $SERVER_PID)"
+    exit 0
+}
+trap cleanup EXIT INT TERM
+
 echo "🍏 Initializing MoneroOcean Mac Studio Suite for Apple Silicon..."
 
 # Check macOS ARM64
@@ -25,6 +34,7 @@ fi
 if [ ! -f "./config.json" ] && [ -f "./config.json.example" ]; then
     echo "📋 Creating config.json from template..."
     cp config.json.example config.json
+    echo "📝 Edit config.json to set your wallet address before mining!"
 fi
 
 chmod +x xmrig
@@ -35,6 +45,3 @@ SERVER_PID=$!
 
 echo "⚡ Starting XMRig Native Miner (Preventing System Idle Sleep via caffeinate)..."
 caffeinate -i ./xmrig
-
-# Cleanup on exit
-kill $SERVER_PID 2>/dev/null || true

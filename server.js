@@ -1,62 +1,94 @@
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
-const { exec, spawn } = require('child_process');
+const { exec } = require('child_process');
 
 const PORT = process.env.PORT || 3000;
 const XMRIG_API_URL = process.env.XMRIG_API_URL || 'http://127.0.0.1:38080/1/summary';
-const WALLET_ADDRESS = '88nxbnkewwUXdx9jMv5hUZYW5dxXArNbpM5pTC2N6Q9ej8WQ1j3eRq9J7g3QFVKyGmBfKJnRWqbzmDw7BLwEMGX34P4fReb';
-const MO_API_URL = `https://api.moneroocean.stream/miner/${WALLET_ADDRESS}/stats`;
+const XMRIG_API_BASE = process.env.XMRIG_API_BASE || 'http://127.0.0.1:38080';
 
-let minerProcess = null;
+// Read wallet address from config.json instead of hardcoding
+let WALLET_ADDRESS = '';
+try {
+    const configPath = path.join(__dirname, 'config.json');
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    WALLET_ADDRESS = config.pools?.[0]?.user || '';
+    if (!WALLET_ADDRESS) {
+        console.warn('[WARN] No wallet address found in config.json pools[0].user');
+    }
+} catch (e) {
+    console.warn('[WARN] Could not read config.json:', e.message);
+}
+
+const MO_API_URL = WALLET_ADDRESS
+    ? `https://api.moneroocean.stream/miner/${WALLET_ADDRESS}/stats`
+    : '';
+
 let maxTempThreshold = 85; // Celsius
 let isThrottled = false;
 let currentCpuTemp = 50; // default estimated temp
+let isCheckingTemp = false; // Prevent overlapping exec calls
 
 // Thermal Monitoring function for macOS / Linux
 function checkCpuTemperature() {
+    if (isCheckingTemp) return; // Prevent overlapping execution
+    isCheckingTemp = true;
+
     if (process.platform === 'darwin') {
-        // macOS temperature probe using sysctl or thermal stats
-        exec("sysctl -n machdep.cpu.brand_string", (err, stdout) => {
-            // Simulated / estimated thermal calculation based on CPU load if direct PMU sensor requires root
-            exec("ps -A -o %cpu | awk '{s+=$1} END {print s}'", (err, cpuLoadOut) => {
+        // Direct CPU load probe — no useless sysctl call
+        exec("ps -A -o %cpu | awk '{s+=$1} END {print s}'", { timeout: 2500 }, (err, cpuLoadOut) => {
+            isCheckingTemp = false;
+            if (!err && cpuLoadOut) {
                 const totalCpuLoad = parseFloat(cpuLoadOut.trim()) || 0;
                 // Estimate temperature curve for Apple Silicon based on active core utilization
                 const baseTemp = 38;
                 const loadFactor = (totalCpuLoad / 1600) * 45; // 16 cores max
                 currentCpuTemp = Math.round(baseTemp + loadFactor);
-
                 handleThermalThrottling(currentCpuTemp);
-            });
+            }
         });
     } else {
         // Linux thermal zone probe
         fs.readFile('/sys/class/thermal/thermal_zone0/temp', 'utf8', (err, data) => {
-            if (!err) {
-                currentCpuTemp = Math.round(parseInt(data.trim()) / 1000);
+            isCheckingTemp = false;
+            if (!err && data) {
+                currentCpuTemp = Math.round(parseInt(data.trim(), 10) / 1000);
                 handleThermalThrottling(currentCpuTemp);
             }
         });
     }
 }
 
+// Actually pause/resume XMRig via its HTTP RPC API
+function sendXmrigRpc(action) {
+    const rpcReq = http.request(`${XMRIG_API_BASE}/1/${action}`, { method: 'POST' }, (rpcRes) => {
+        rpcRes.resume(); // Consume response to free socket
+    });
+    rpcReq.on('error', () => {}); // Silently ignore if miner is offline
+    rpcReq.setTimeout(2000, () => rpcReq.destroy());
+    rpcReq.end();
+}
+
 function handleThermalThrottling(temp) {
     if (temp >= maxTempThreshold && !isThrottled) {
         isThrottled = true;
-        console.warn(`[THERMAL ALERT] CPU Temp (${temp}°C) reached limit (${maxTempThreshold}°C). Pausing/Throttling miner...`);
-        // Optional auto-pause or thread limit command to XMRig
+        console.warn(`[THERMAL ALERT] CPU Temp (${temp}°C) reached limit (${maxTempThreshold}°C). Pausing miner...`);
+        sendXmrigRpc('pause');
     } else if (temp < (maxTempThreshold - 8) && isThrottled) {
         isThrottled = false;
-        console.log(`[THERMAL NORMAL] CPU Temp (${temp}°C) cooled down. Resuming standard operations...`);
+        console.log(`[THERMAL NORMAL] CPU Temp (${temp}°C) cooled down. Resuming miner...`);
+        sendXmrigRpc('resume');
     }
 }
 
 // Run thermal monitor every 3 seconds
 setInterval(checkCpuTemperature, 3000);
 
-// Proxy fetch helper
+// Proxy fetch helper for upstream API calls
 function fetchJson(url, callback) {
-    http.get(url, (res) => {
+    const protocol = url.startsWith('https') ? https : http;
+    const req = protocol.get(url, (res) => {
         let data = '';
         res.on('data', chunk => data += chunk);
         res.on('end', () => {
@@ -66,8 +98,12 @@ function fetchJson(url, callback) {
                 callback(e, null);
             }
         });
-    }).on('error', (err) => callback(err, null));
+    });
+    req.on('error', (err) => callback(err, null));
+    req.setTimeout(3000, () => { req.destroy(); callback(new Error('timeout'), null); });
 }
+
+const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const server = http.createServer((req, res) => {
     const url = req.url;
@@ -84,28 +120,23 @@ const server = http.createServer((req, res) => {
     }
 
     if (url === '/api/stats') {
-        // Combined telemetry endpoint
+        // Fetch XMRig local telemetry
         fetchJson(XMRIG_API_URL, (xmrigErr, xmrigData) => {
-            const https = require('https');
-            https.get(MO_API_URL, (moRes) => {
-                let moDataRaw = '';
-                moRes.on('data', chunk => moDataRaw += chunk);
-                moRes.on('end', () => {
-                    let moData = null;
-                    try { moData = JSON.parse(moDataRaw); } catch(e){}
+            // Fetch MoneroOcean pool stats (skip if no wallet configured)
+            if (!MO_API_URL) {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({
+                    status: 'online',
+                    temp: currentCpuTemp,
+                    maxTempThreshold,
+                    isThrottled,
+                    wallet: WALLET_ADDRESS,
+                    xmrig: xmrigErr ? { error: 'Miner offline or API starting...' } : xmrigData,
+                    moneroocean: { error: 'No wallet configured' }
+                }));
+            }
 
-                    res.writeHead(200, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({
-                        status: 'online',
-                        temp: currentCpuTemp,
-                        maxTempThreshold,
-                        isThrottled,
-                        wallet: WALLET_ADDRESS,
-                        xmrig: xmrigErr ? { error: 'Miner offline or API starting...' } : xmrigData,
-                        moneroocean: moData || { error: 'Pool data loading...' }
-                    }));
-                });
-            }).on('error', () => {
+            fetchJson(MO_API_URL, (moErr, moData) => {
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({
                     status: 'online',
@@ -113,8 +144,8 @@ const server = http.createServer((req, res) => {
                     maxTempThreshold,
                     isThrottled,
                     wallet: WALLET_ADDRESS,
-                    xmrig: xmrigErr ? null : xmrigData,
-                    moneroocean: null
+                    xmrig: xmrigErr ? { error: 'Miner offline or API starting...' } : xmrigData,
+                    moneroocean: moErr ? { error: 'Pool data loading...' } : moData
                 }));
             });
         });
@@ -122,30 +153,16 @@ const server = http.createServer((req, res) => {
     }
 
     if (url === '/api/pause' && req.method === 'POST') {
-        const http = require('http');
-        const rpcReq = http.request('http://127.0.0.1:38080/1/pause', { method: 'POST' }, (rpcRes) => {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: true, status: 'paused' }));
-        });
-        rpcReq.on('error', () => {
-            res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'Failed to reach miner API' }));
-        });
-        rpcReq.end();
+        sendXmrigRpc('pause');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, status: 'paused' }));
         return;
     }
 
     if (url === '/api/resume' && req.method === 'POST') {
-        const http = require('http');
-        const rpcReq = http.request('http://127.0.0.1:38080/1/resume', { method: 'POST' }, (rpcRes) => {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: true, status: 'resumed' }));
-        });
-        rpcReq.on('error', () => {
-            res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'Failed to reach miner API' }));
-        });
-        rpcReq.end();
+        sendXmrigRpc('resume');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, status: 'resumed' }));
         return;
     }
 
@@ -177,26 +194,26 @@ const server = http.createServer((req, res) => {
     }
 
     // Static File Server with Path Traversal Protection
-    const publicDir = path.join(__dirname, 'public');
     const safeUrlPath = path.normalize(url.split('?')[0]).replace(/^(\.\.[\/\\])+/, '');
-    let filePath = path.join(publicDir, safeUrlPath === '/' ? 'index.html' : safeUrlPath);
+    let filePath = path.join(PUBLIC_DIR, safeUrlPath === '/' ? 'index.html' : safeUrlPath);
 
-    if (!filePath.startsWith(publicDir)) {
+    if (!filePath.startsWith(PUBLIC_DIR)) {
         res.writeHead(403, { 'Content-Type': 'text/plain' });
         res.end('Access Denied');
         return;
     }
 
     const extname = path.extname(filePath);
-    let contentType = 'text/html';
-
-    switch (extname) {
-        case '.js': contentType = 'text/javascript'; break;
-        case '.css': contentType = 'text/css'; break;
-        case '.json': contentType = 'application/json'; break;
-        case '.png': contentType = 'image/png'; break;
-        case '.svg': contentType = 'image/svg+xml'; break;
-    }
+    const mimeTypes = {
+        '.html': 'text/html',
+        '.js': 'text/javascript',
+        '.css': 'text/css',
+        '.json': 'application/json',
+        '.png': 'image/png',
+        '.svg': 'image/svg+xml',
+        '.ico': 'image/x-icon'
+    };
+    const contentType = mimeTypes[extname] || 'application/octet-stream';
 
     fs.readFile(filePath, (err, content) => {
         if (err) {
@@ -218,5 +235,10 @@ server.listen(PORT, () => {
     console.log(`===================================================`);
     console.log(`🚀 MoneroOcean Mac Studio Dashboard Live at:`);
     console.log(`👉 http://localhost:${PORT}`);
+    if (WALLET_ADDRESS) {
+        console.log(`💰 Wallet: ${WALLET_ADDRESS.substring(0, 8)}...${WALLET_ADDRESS.slice(-6)}`);
+    } else {
+        console.log(`⚠️  No wallet configured — edit config.json`);
+    }
     console.log(`===================================================`);
 });

@@ -9,7 +9,7 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 # Copy server and static web assets
 COPY server.js ./
 COPY public/ ./public/
-COPY config.json ./
+COPY config.json* ./
 
 # Switch to non-root user
 USER appuser

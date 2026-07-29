@@ -1,12 +1,32 @@
 services:
-  moneroocean-dashboard:
-    build: .
+  miner:
+    build:
+      context: .
+      dockerfile: Dockerfile.miner
+    container_name: moneroocean_mac_studio_miner
+    restart: unless-stopped
+    extra_hosts:
+      - "gulf.moneroocean.stream:205.172.58.170"
+    volumes:
+      - ./config.json:/app/config.json
+      - ./xmrig.log:/app/xmrig.log
+    ports:
+      - "38080:38080"
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: moneroocean_mac_studio_dashboard
+    restart: unless-stopped
+    volumes:
+      - ./config.json:/app/config.json
+      - ./xmrig.log:/app/xmrig.log:ro
     ports:
       - "3000:3000"
     environment:
       - PORT=3000
-      - XMRIG_API_URL=http://host.docker.internal:38080/1/summary
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    restart: unless-stopped
+      - XMRIG_API_URL=http://miner:38080/1/summary
+      - XMRIG_API_BASE=http://miner:38080
+    depends_on:
+      - miner

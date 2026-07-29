@@ -3,3 +3,4 @@ xmrig
 *.tar.gz
 node_modules/
 .DS_Store
+xmrig.log

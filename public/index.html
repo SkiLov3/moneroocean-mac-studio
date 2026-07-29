@@ -35,7 +35,7 @@
 
             <div class="hardware-badge">
                 <div class="chip-icon"> M4 Max</div>
-                <div class="chip-status">
+                <div class="chip-status" id="chipStatusBadge">
                     <span class="status-dot online"></span> Active Mining
                 </div>
             </div>
@@ -168,7 +168,22 @@
                             <span>Target Pool:</span>
                             <span>gulf.moneroocean.stream:20128</span>
                         </div>
+            <!-- Live Miner Console Terminal Feed -->
+            <div class="terminal-container glass-panel">
+                <div class="panel-header">
+                    <div class="terminal-title">
+                        <span class="terminal-dot red"></span>
+                        <span class="terminal-dot yellow"></span>
+                        <span class="terminal-dot green"></span>
+                        <h3 style="margin-left: 8px; font-size: 1rem;">Live Miner Console Stream</h3>
                     </div>
+                    <div class="terminal-stats">
+                        <span class="badge-shares accepted">Accepted: <strong id="acceptedSharesVal">0</strong></span>
+                        <span class="badge-shares rejected">Rejected: <strong id="rejectedSharesVal">0</strong></span>
+                    </div>
+                </div>
+                <div class="terminal-body" id="terminalFeed">
+                    <div class="terminal-line system">[SYSTEM] Connecting to live miner console feed...</div>
                 </div>
             </div>
         </main>

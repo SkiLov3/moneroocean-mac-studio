@@ -3,29 +3,36 @@ const maxDataPoints = 20;
 const hashrateData = [];
 const labelsData = [];
 let isDraggingSlider = false;
+let isMinerPaused = false;
 
 document.addEventListener('DOMContentLoaded', () => {
     initChart();
     fetchStats();
+    fetchLogs();
     setInterval(fetchStats, 3000);
+    setInterval(fetchLogs, 3000);
 
     const tempSlider = document.getElementById('tempSlider');
     const sliderVal = document.getElementById('sliderVal');
     const saveTempBtn = document.getElementById('saveTempBtn');
+    const pauseBtn = document.getElementById('pauseMinerBtn');
+    const resumeBtn = document.getElementById('resumeMinerBtn');
 
     // Track slider drag state to prevent server overwrites mid-drag
-    tempSlider.addEventListener('mousedown', () => isDraggingSlider = true);
-    tempSlider.addEventListener('mouseup', () => isDraggingSlider = false);
-    tempSlider.addEventListener('touchstart', () => isDraggingSlider = true, { passive: true });
-    tempSlider.addEventListener('touchend', () => isDraggingSlider = false);
+    tempSlider?.addEventListener('mousedown', () => isDraggingSlider = true);
+    tempSlider?.addEventListener('mouseup', () => isDraggingSlider = false);
+    tempSlider?.addEventListener('touchstart', () => isDraggingSlider = true, { passive: true });
+    tempSlider?.addEventListener('touchend', () => isDraggingSlider = false);
 
-    tempSlider.addEventListener('input', (e) => {
-        sliderVal.textContent = `${e.target.value}°C`;
+    tempSlider?.addEventListener('input', (e) => {
+        if (sliderVal) sliderVal.textContent = `${e.target.value}°C`;
     });
 
-    saveTempBtn.addEventListener('click', async () => {
+    saveTempBtn?.addEventListener('click', async () => {
         const threshold = tempSlider.value;
         try {
+            saveTempBtn.disabled = true;
+            saveTempBtn.textContent = 'Applying...';
             const res = await fetch('/api/set-temp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -40,30 +47,86 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch(e) {
             console.error('Failed to update thermal limit:', e);
+        } finally {
+            saveTempBtn.disabled = false;
+            saveTempBtn.textContent = 'Apply Thermal Limit';
         }
     });
 
-    document.getElementById('pauseMinerBtn')?.addEventListener('click', async () => {
+    pauseBtn?.addEventListener('click', async () => {
         try {
-            await fetch('/api/pause', { method: 'POST' });
+            setButtonLoading(pauseBtn, true, '⏸ Pausing...');
+            if (resumeBtn) resumeBtn.disabled = true;
+
+            const res = await fetch('/api/pause', { method: 'POST' });
+            const data = await res.json();
+
+            if (data.success) {
+                isMinerPaused = true;
+                updateButtonStates(true);
+            } else {
+                alert(data.error || 'Failed to pause miner.');
+            }
             fetchStats();
+            fetchLogs();
         } catch (e) {
             console.error('Failed to pause miner:', e);
+            alert('Network error communicating with server.');
+        } finally {
+            setButtonLoading(pauseBtn, false, '⏸ Pause Miner');
+            if (resumeBtn) resumeBtn.disabled = false;
         }
     });
 
-    document.getElementById('resumeMinerBtn')?.addEventListener('click', async () => {
+    resumeBtn?.addEventListener('click', async () => {
         try {
-            await fetch('/api/resume', { method: 'POST' });
+            setButtonLoading(resumeBtn, true, '▶ Resuming...');
+            if (pauseBtn) pauseBtn.disabled = true;
+
+            const res = await fetch('/api/resume', { method: 'POST' });
+            const data = await res.json();
+
+            if (data.success) {
+                isMinerPaused = false;
+                updateButtonStates(false);
+            } else {
+                alert(data.error || 'Failed to resume miner.');
+            }
             fetchStats();
+            fetchLogs();
         } catch (e) {
             console.error('Failed to resume miner:', e);
+            alert('Network error communicating with server.');
+        } finally {
+            setButtonLoading(resumeBtn, false, '▶ Resume Miner');
+            if (pauseBtn) pauseBtn.disabled = false;
         }
     });
 });
 
+function setButtonLoading(btn, isLoading, text) {
+    if (!btn) return;
+    btn.disabled = isLoading;
+    btn.textContent = text;
+}
+
+function updateButtonStates(paused) {
+    const pauseBtn = document.getElementById('pauseMinerBtn');
+    const resumeBtn = document.getElementById('resumeMinerBtn');
+
+    if (paused) {
+        if (pauseBtn) pauseBtn.classList.add('btn-active-paused');
+        if (resumeBtn) resumeBtn.classList.remove('btn-active-resumed');
+    } else {
+        if (pauseBtn) pauseBtn.classList.remove('btn-active-paused');
+        if (resumeBtn) resumeBtn.classList.add('btn-active-resumed');
+    }
+}
+
 function initChart() {
-    const ctx = document.getElementById('hashrateChart').getContext('2d');
+    const canvas = document.getElementById('hashrateChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
     
     // Gradient fill under hashrate line
     const gradient = ctx.createLinearGradient(0, 0, 0, 250);
@@ -124,8 +187,55 @@ async function fetchStats() {
     }
 }
 
+async function fetchLogs() {
+    try {
+        const response = await fetch('/api/logs');
+        if (!response.ok) return;
+        const data = await response.json();
+        if (data.logs && Array.isArray(data.logs)) {
+            renderLogs(data.logs);
+        }
+    } catch (e) {
+        console.error('Error fetching logs:', e);
+    }
+}
+
+function renderLogs(logs) {
+    const terminal = document.getElementById('terminalFeed');
+    if (!terminal) return;
+
+    const isAtBottom = (terminal.scrollHeight - terminal.clientHeight - terminal.scrollTop) < 50;
+
+    terminal.innerHTML = logs.map(line => {
+        let lineClass = 'terminal-line';
+        if (line.includes('accepted') || line.includes('shares_good')) {
+            lineClass += ' accepted';
+        } else if (line.includes('new job') || line.includes('use pool')) {
+            lineClass += ' job';
+        } else if (line.includes('error') || line.includes('FAILED') || line.includes('401')) {
+            lineClass += ' error';
+        } else if (line.includes('[SYSTEM]')) {
+            lineClass += ' system';
+        }
+        return `<div class="${lineClass}">${escapeHtml(line)}</div>`;
+    }).join('');
+
+    if (isAtBottom) {
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+}
+
+function escapeHtml(text) {
+    return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
 function updateTelemetry(data) {
-    // Update Pool Explorer link and wallet display with wallet
+    // Update Pool Explorer link and wallet display
     if (data.wallet) {
         const poolLink = document.getElementById('poolExplorerLink');
         if (poolLink) {
@@ -144,25 +254,44 @@ function updateTelemetry(data) {
 
     // Only update slider if user is NOT actively dragging it
     if (!isDraggingSlider) {
-        document.getElementById('tempSlider').value = data.maxTempThreshold;
-        document.getElementById('sliderVal').textContent = `${data.maxTempThreshold}°C`;
+        const tempSlider = document.getElementById('tempSlider');
+        const sliderVal = document.getElementById('sliderVal');
+        if (tempSlider) tempSlider.value = data.maxTempThreshold;
+        if (sliderVal) sliderVal.textContent = `${data.maxTempThreshold}°C`;
     }
 
     const tempBarPercent = Math.min(Math.max((temp / 100) * 100, 10), 100);
     const tempBar = document.getElementById('tempBar');
-    tempBar.style.width = `${tempBarPercent}%`;
+    if (tempBar) tempBar.style.width = `${tempBarPercent}%`;
 
-    if (temp >= data.maxTempThreshold || data.isThrottled) {
-        tempBar.style.background = '#ff0844';
-        document.getElementById('sysStatusBadge').textContent = 'THROTTLED';
-        document.getElementById('sysStatusBadge').className = 'badge-warning';
-    } else {
-        tempBar.style.background = 'linear-gradient(90deg, #00cdac, #ff4e50)';
-        document.getElementById('sysStatusBadge').textContent = 'Healthy';
-        document.getElementById('sysStatusBadge').className = 'badge-success';
+    const badge = document.getElementById('sysStatusBadge');
+    if (badge) {
+        if (data.isThrottled) {
+            if (tempBar) tempBar.style.background = '#ff0844';
+            badge.textContent = 'THROTTLED';
+            badge.className = 'badge-warning';
+        } else {
+            if (tempBar) tempBar.style.background = 'linear-gradient(90deg, #00cdac, #ff4e50)';
+            badge.textContent = 'Healthy';
+            badge.className = 'badge-success';
+        }
     }
 
-    // XMRig telemetry
+    // Dynamic Sidebar Chip Status Badge
+    const chipStatus = document.getElementById('chipStatusBadge');
+    if (chipStatus) {
+        if (data.xmrig && data.xmrig.paused) {
+            chipStatus.innerHTML = '<span class="status-dot paused"></span> Miner Paused';
+        } else if (data.isThrottled) {
+            chipStatus.innerHTML = '<span class="status-dot warning"></span> Throttled';
+        } else if (data.xmrig && data.xmrig.hashrate?.total?.[0] > 0) {
+            chipStatus.innerHTML = '<span class="status-dot online"></span> Active Mining';
+        } else {
+            chipStatus.innerHTML = '<span class="status-dot offline"></span> Miner Idle / Off';
+        }
+    }
+
+    // XMRig telemetry & Shares
     let currentHashrate = 0;
     if (data.xmrig && data.xmrig.hashrate) {
         currentHashrate = data.xmrig.hashrate.total[0] || 0;
@@ -173,11 +302,23 @@ function updateTelemetry(data) {
             document.getElementById('algoVal').textContent = `Algorithm: ${data.xmrig.algo}`;
         }
         if (data.xmrig.version) {
-            document.getElementById('xmrigVerVal').textContent = `${data.xmrig.version} (ARM64)`;
+            document.getElementById('xmrigVerVal').textContent = `v${data.xmrig.version} (ARM64)`;
         }
     } else {
         document.getElementById('hashrateVal').textContent = `Idle / Ready`;
         document.getElementById('hashrate10m').textContent = `0.0 H/s`;
+    }
+
+    // Share count telemetry
+    if (data.xmrig && (data.xmrig.results || data.xmrig.connection)) {
+        const accepted = data.xmrig.results?.shares_good ?? data.xmrig.connection?.accepted ?? 0;
+        const total = data.xmrig.results?.shares_total ?? (accepted + (data.xmrig.connection?.rejected ?? 0));
+        const rejected = Math.max(total - accepted, 0);
+
+        const accElem = document.getElementById('acceptedSharesVal');
+        const rejElem = document.getElementById('rejectedSharesVal');
+        if (accElem) accElem.textContent = accepted;
+        if (rejElem) rejElem.textContent = rejected;
     }
 
     // MoneroOcean pool stats
@@ -198,5 +339,7 @@ function updateTelemetry(data) {
     labelsData.push(now);
     hashrateData.push(currentHashrate);
 
-    hashrateChart.update('none'); // Efficient no-animation update
+    if (hashrateChart) {
+        hashrateChart.update('none'); // Efficient no-animation update
+    }
 }

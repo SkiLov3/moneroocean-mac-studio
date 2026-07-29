@@ -1,0 +1,34 @@
+# Multi-stage Dockerfile for MoneroOcean XMRig Miner on Apple Silicon / ARM64
+FROM ubuntu:22.04 AS build
+
+# Install ca-certificates and build tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates git build-essential cmake libuv1-dev libssl-dev libhwloc-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Clone MoneroOcean official XMRig source
+RUN git clone --depth 1 https://github.com/MoneroOcean/xmrig.git /xmrig-src
+
+# Compile XMRig with HTTPD enabled for remote control
+WORKDIR /xmrig-src/build
+RUN cmake .. -DWITH_HTTPD=ON -DWITH_OPENCL=OFF -DWITH_CUDA=OFF \
+    && make -j$(nproc)
+
+# Runtime stage
+FROM ubuntu:22.04
+
+# Install runtime shared libraries
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libuv1 libssl3 libhwloc15 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy binary from build stage and optional config
+COPY --from=build /xmrig-src/build/xmrig /app/xmrig
+COPY config.json* /app/
+
+# Expose XMRig HTTP RPC API port
+EXPOSE 38080
+
+CMD ["/app/xmrig", "--config=/app/config.json"]

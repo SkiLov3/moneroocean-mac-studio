@@ -4,6 +4,7 @@ const hashrateData = [];
 const labelsData = [];
 let isDraggingSlider = false;
 let isMinerPaused = false;
+let currentLiveHashrate = 0;
 
 document.addEventListener('DOMContentLoaded', () => {
     initChart();
@@ -280,7 +281,7 @@ async function fetchPoolDetails() {
                 tbody.innerHTML = workers.map(w => {
                     const rigName = (typeof w === 'string') ? w : (w.identifier || w.name || 'M4Max_MacBook');
                     const poolHash = (typeof w === 'object' && w.hash) ? w.hash : 0;
-                    const hashNow = poolHash > 0 ? `${poolHash.toFixed(1)} H/s` : (currentHashrate > 0 ? `${currentHashrate.toFixed(1)} H/s` : 'Active');
+                    const hashNow = poolHash > 0 ? `${poolHash.toFixed(1)} H/s` : (currentLiveHashrate > 0 ? `${currentLiveHashrate.toFixed(1)} H/s` : 'Active');
                     const hash10m = (typeof w === 'object' && w.hash2) ? `${w.hash2.toFixed(1)} H/s` : '--';
                     const hash12h = (typeof w === 'object' && w.hash12) ? `${w.hash12.toFixed(1)} H/s` : '--';
                     const lastSec = (typeof w === 'object' && w.lastSeen) ? new Date(w.lastSeen * 1000).toLocaleTimeString() : 'Active';
@@ -391,11 +392,11 @@ function updateTelemetry(data) {
     }
 
     // XMRig telemetry & Shares
-    let currentHashrate = 0;
+    currentLiveHashrate = 0;
     if (data.xmrig && data.xmrig.hashrate) {
-        currentHashrate = data.xmrig.hashrate.total[0] || 0;
+        currentLiveHashrate = data.xmrig.hashrate.total[0] || 0;
         const avg10m = data.xmrig.hashrate.total[1] || 0;
-        document.getElementById('hashrateVal').textContent = `${currentHashrate.toFixed(1)} H/s`;
+        document.getElementById('hashrateVal').textContent = `${currentLiveHashrate.toFixed(1)} H/s`;
         document.getElementById('hashrate10m').textContent = `${avg10m.toFixed(1)} H/s`;
         if (data.xmrig.algo) {
             document.getElementById('algoVal').textContent = `Algorithm: ${data.xmrig.algo}`;
@@ -436,7 +437,7 @@ function updateTelemetry(data) {
         hashrateData.shift();
     }
     labelsData.push(now);
-    hashrateData.push(currentHashrate);
+    hashrateData.push(currentLiveHashrate);
 
     if (hashrateChart) {
         hashrateChart.update('none'); // Efficient no-animation update

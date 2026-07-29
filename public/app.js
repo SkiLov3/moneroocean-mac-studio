@@ -11,12 +11,42 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchLogs();
     setInterval(fetchStats, 3000);
     setInterval(fetchLogs, 3000);
+    setInterval(fetchPoolDetails, 10000);
 
     const tempSlider = document.getElementById('tempSlider');
     const sliderVal = document.getElementById('sliderVal');
     const saveTempBtn = document.getElementById('saveTempBtn');
     const pauseBtn = document.getElementById('pauseMinerBtn');
     const resumeBtn = document.getElementById('resumeMinerBtn');
+
+    // Tab Navigation
+    const navDashboard = document.getElementById('navDashboard');
+    const navPoolExplorer = document.getElementById('navPoolExplorer');
+    const dashboardView = document.getElementById('dashboardView');
+    const poolView = document.getElementById('poolView');
+    const viewTitle = document.getElementById('viewTitle');
+    const viewSubtitle = document.getElementById('viewSubtitle');
+
+    navDashboard?.addEventListener('click', (e) => {
+        e.preventDefault();
+        navDashboard.classList.add('active');
+        navPoolExplorer.classList.remove('active');
+        dashboardView.style.display = 'block';
+        poolView.style.display = 'none';
+        if (viewTitle) viewTitle.textContent = 'Apple Silicon Mining Studio';
+        if (viewSubtitle) viewSubtitle.textContent = 'Real-time telemetry, thermal management & MoneroOcean pool analytics';
+    });
+
+    navPoolExplorer?.addEventListener('click', (e) => {
+        e.preventDefault();
+        navPoolExplorer.classList.add('active');
+        navDashboard.classList.remove('active');
+        dashboardView.style.display = 'none';
+        poolView.style.display = 'block';
+        if (viewTitle) viewTitle.textContent = 'MoneroOcean Pool Analytics';
+        if (viewSubtitle) viewSubtitle.textContent = 'Live pool worker telemetry, payouts & cryptographic shares';
+        fetchPoolDetails();
+    });
 
     // Track slider drag state to prevent server overwrites mid-drag
     tempSlider?.addEventListener('mousedown', () => isDraggingSlider = true);
@@ -200,6 +230,70 @@ async function fetchLogs() {
     }
 }
 
+async function fetchPoolDetails() {
+    try {
+        const res = await fetch('/api/pool-details');
+        if (!res.ok) return;
+        const data = await res.json();
+        
+        // Render Wallet Pending & Paid
+        if (data.minerStats) {
+            const pending = (data.minerStats.amtDue / 1e12) || 0;
+            const paid = (data.minerStats.amtPaid / 1e12) || 0;
+            const hashes = data.minerStats.totalHashes || 0;
+            const lastShare = data.minerStats.lastHash ? new Date(data.minerStats.lastHash * 1000).toLocaleTimeString() : 'Recent';
+
+            const pendElem = document.getElementById('poolPendingVal');
+            const paidElem = document.getElementById('poolPaidVal');
+            const hashElem = document.getElementById('poolHashesVal');
+            const lastElem = document.getElementById('poolLastShareVal');
+
+            if (pendElem) pendElem.textContent = `${pending.toFixed(6)} XMR`;
+            if (paidElem) paidElem.textContent = `${paid.toFixed(4)} XMR`;
+            if (hashElem) hashElem.textContent = hashes.toLocaleString();
+            if (lastElem) lastElem.textContent = `Last Share: ${lastShare}`;
+        }
+
+        // Render Pool Global Hashrate
+        if (data.poolStats) {
+            const poolHashrate = ((data.poolStats.pool_statistics?.hashRate || 0) / 1e6).toFixed(2);
+            const miners = data.poolStats.pool_statistics?.miners || 0;
+            const globElem = document.getElementById('poolGlobalHashrate');
+            const minElem = document.getElementById('poolMinersCount');
+            if (globElem) globElem.textContent = `${poolHashrate} MH/s`;
+            if (minElem) minElem.textContent = `Active Pool Miners: ${miners}`;
+        }
+
+        // Render Workers Table
+        const tbody = document.getElementById('workersTableBody');
+        if (tbody && data.identifiers && Array.isArray(data.identifiers)) {
+            if (data.identifiers.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="padding: 20px; text-align: center; color: var(--text-muted);">No active pool worker identifiers detected yet. Mining shares submit automatically.</td></tr>';
+            } else {
+                tbody.innerHTML = data.identifiers.map(w => {
+                    const name = w.identifier || 'M4Max_MacBook';
+                    const hashNow = (w.hash || 0).toFixed(1);
+                    const hash10m = (w.hash2 || 0).toFixed(1);
+                    const hash12h = (w.hash12 || 0).toFixed(1);
+                    const lastSec = w.lastSeen ? new Date(w.lastSeen * 1000).toLocaleTimeString() : 'Active';
+                    return `
+                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
+                            <td style="padding: 12px; font-weight: 700; color: #fff;">${escapeHtml(name)}</td>
+                            <td style="padding: 12px; color: var(--accent-cyan);">${hashNow} H/s</td>
+                            <td style="padding: 12px;">${hash10m} H/s</td>
+                            <td style="padding: 12px;">${hash12h} H/s</td>
+                            <td style="padding: 12px;">${lastSec}</td>
+                            <td style="padding: 12px;"><span class="badge-success">ACTIVE</span></td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+    } catch (e) {
+        console.error('Failed to fetch pool details:', e);
+    }
+}
+
 function renderLogs(logs) {
     const terminal = document.getElementById('terminalFeed');
     if (!terminal) return;
@@ -235,12 +329,8 @@ function escapeHtml(text) {
 }
 
 function updateTelemetry(data) {
-    // Update Pool Explorer link and wallet display
+    // Update Wallet Display
     if (data.wallet) {
-        const poolLink = document.getElementById('poolExplorerLink');
-        if (poolLink) {
-            poolLink.href = `https://moneroocean.stream/#/dashboard?wallet=${data.wallet}`;
-        }
         const walletDisplay = document.getElementById('walletDisplay');
         if (walletDisplay) {
             walletDisplay.textContent = `${data.wallet.substring(0, 8)}...${data.wallet.slice(-6)}`;

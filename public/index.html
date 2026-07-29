@@ -25,11 +25,11 @@
             </div>
             
             <nav class="nav-menu">
-                <a href="#" class="nav-item active">
+                <a href="#" class="nav-item active" id="navDashboard">
                     <span class="icon">⚡</span> Dashboard
                 </a>
-                <a href="https://moneroocean.stream" target="_blank" rel="noopener noreferrer" class="nav-item" id="poolExplorerLink">
-                    <span class="icon">🌊</span> Pool Explorer
+                <a href="#" class="nav-item" id="navPoolExplorer">
+                    <span class="icon">🌊</span> Pool Analytics
                 </a>
             </nav>
 
@@ -45,8 +45,8 @@
         <main class="main-content">
             <header class="top-bar">
                 <div class="page-title">
-                    <h1>Apple Silicon Mining Studio</h1>
-                    <p>Real-time telemetry, thermal management & MoneroOcean pool analytics</p>
+                    <h1 id="viewTitle">Apple Silicon Mining Studio</h1>
+                    <p id="viewSubtitle">Real-time telemetry, thermal management & MoneroOcean pool analytics</p>
                 </div>
                 <div class="wallet-badge" id="walletBadge">
                     <span class="wallet-label">Wallet:</span>
@@ -54,136 +54,232 @@
                 </div>
             </header>
 
-            <!-- Key Metrics Grid -->
-            <div class="stats-grid">
-                <!-- Hashrate Card -->
-                <div class="stat-card glass-panel">
-                    <div class="card-header">
-                        <span class="card-title">Live Hashrate</span>
-                        <span class="card-icon">🚀</span>
-                    </div>
-                    <div class="card-body">
-                        <div class="metric-value" id="hashrateVal">-- H/s</div>
-                        <div class="metric-sub" id="algoVal">Algorithm: Auto-Detect</div>
-                    </div>
-                    <div class="card-footer accent-blue">
-                        <span>10m Avg: <strong id="hashrate10m">-- H/s</strong></span>
-                    </div>
-                </div>
-
-                <!-- CPU Temperature Card -->
-                <div class="stat-card glass-panel">
-                    <div class="card-header">
-                        <span class="card-title">CPU Thermal Monitor</span>
-                        <span class="card-icon" id="thermalIcon">🔥</span>
-                    </div>
-                    <div class="card-body">
-                        <div class="metric-value" id="tempVal">-- °C</div>
-                        <div class="temp-bar-container">
-                            <div class="temp-bar-fill" id="tempBar"></div>
+            <!-- DASHBOARD VIEW -->
+            <div id="dashboardView">
+                <!-- Key Metrics Grid -->
+                <div class="stats-grid">
+                    <!-- Hashrate Card -->
+                    <div class="stat-card glass-panel">
+                        <div class="card-header">
+                            <span class="card-title">Live Hashrate</span>
+                            <span class="card-icon">🚀</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="metric-value" id="hashrateVal">-- H/s</div>
+                            <div class="metric-sub" id="algoVal">Algorithm: Auto-Detect</div>
+                        </div>
+                        <div class="card-footer accent-blue">
+                            <span>10m Avg: <strong id="hashrate10m">-- H/s</strong></span>
                         </div>
                     </div>
-                    <div class="card-footer accent-orange">
-                        <span>Auto-Throttle Limit: <strong id="throttleLimitVal">85°C</strong></span>
+
+                    <!-- CPU Temperature Card -->
+                    <div class="stat-card glass-panel">
+                        <div class="card-header">
+                            <span class="card-title">CPU Thermal Monitor</span>
+                            <span class="card-icon" id="thermalIcon">🔥</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="metric-value" id="tempVal">-- °C</div>
+                            <div class="temp-bar-container">
+                                <div class="temp-bar-fill" id="tempBar"></div>
+                            </div>
+                        </div>
+                        <div class="card-footer accent-orange">
+                            <span>Auto-Throttle Limit: <strong id="throttleLimitVal">85°C</strong></span>
+                        </div>
+                    </div>
+
+                    <!-- Pool Balance Card -->
+                    <div class="stat-card glass-panel">
+                        <div class="card-header">
+                            <span class="card-title">Pending XMR Balance</span>
+                            <span class="card-icon">💰</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="metric-value" id="pendingBalance">0.0000 XMR</div>
+                            <div class="metric-sub" id="payoutProgress">Payout Threshold: 0.003 XMR</div>
+                        </div>
+                        <div class="card-footer accent-green">
+                            <span>Total Paid: <strong id="totalPaidVal">0.000 XMR</strong></span>
+                        </div>
+                    </div>
+
+                    <!-- Active Cores Card -->
+                    <div class="stat-card glass-panel">
+                        <div class="card-header">
+                            <span class="card-title">Apple M4 Cores</span>
+                            <span class="card-icon">💻</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="metric-value" id="coresVal">16 Cores</div>
+                            <div class="metric-sub" id="threadsHintVal">Target Utilization: 75%</div>
+                        </div>
+                        <div class="card-footer accent-purple">
+                            <span>Unified Memory: <strong>128 GB</strong></span>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Pool Balance Card -->
-                <div class="stat-card glass-panel">
-                    <div class="card-header">
-                        <span class="card-title">Pending XMR Balance</span>
-                        <span class="card-icon">💰</span>
+                <!-- Charts and Detailed Info -->
+                <div class="dashboard-rows">
+                    <!-- Hashrate History Chart -->
+                    <div class="chart-container glass-panel">
+                        <div class="panel-header">
+                            <h3>Hashrate Telemetry Timeline</h3>
+                            <span class="live-indicator"><span class="pulse"></span> LIVE</span>
+                        </div>
+                        <div class="canvas-wrapper">
+                            <canvas id="hashrateChart"></canvas>
+                        </div>
                     </div>
-                    <div class="card-body">
-                        <div class="metric-value" id="pendingBalance">0.0000 XMR</div>
-                        <div class="metric-sub" id="payoutProgress">Payout Threshold: 0.003 XMR</div>
-                    </div>
-                    <div class="card-footer accent-green">
-                        <span>Total Paid: <strong id="totalPaidVal">0.000 XMR</strong></span>
+
+                    <!-- Controls & Thermal Config -->
+                    <div class="controls-container glass-panel">
+                        <div class="panel-header">
+                            <h3>Thermal & Performance Controls</h3>
+                        </div>
+                        <div class="control-group">
+                            <label for="tempSlider">Thermal Throttle Threshold (°C):</label>
+                            <div class="slider-wrapper">
+                                <input type="range" id="tempSlider" min="65" max="95" value="85">
+                                <span id="sliderVal" class="slider-value">85°C</span>
+                            </div>
+                            <p class="control-help">Automatically throttles worker threads if Mac CPU temp exceeds this value.</p>
+                            <button id="saveTempBtn" class="btn-primary">Apply Thermal Limit</button>
+                        </div>
+
+                        <div class="control-group miner-actions">
+                            <label>Miner Power Controls:</label>
+                            <div class="btn-row">
+                                <button id="pauseMinerBtn" class="btn-secondary">⏸ Pause Miner</button>
+                                <button id="resumeMinerBtn" class="btn-success">▶ Resume Miner</button>
+                            </div>
+                        </div>
+
+                        <div class="status-summary-box">
+                            <div class="summary-item">
+                                <span>System Status:</span>
+                                <span class="badge-success" id="sysStatusBadge">Healthy</span>
+                            </div>
+                            <div class="summary-item">
+                                <span>XMRig Version:</span>
+                                <span id="xmrigVerVal">v6.26.0-mo4 (ARM64)</span>
+                            </div>
+                            <div class="summary-item">
+                                <span>Target Pool:</span>
+                                <span>gulf.moneroocean.stream:10128</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Active Cores Card -->
-                <div class="stat-card glass-panel">
-                    <div class="card-header">
-                        <span class="card-title">Apple M4 Cores</span>
-                        <span class="card-icon">💻</span>
+                <!-- Live Miner Console Terminal Feed -->
+                <div class="terminal-container glass-panel">
+                    <div class="panel-header">
+                        <div class="terminal-title">
+                            <span class="terminal-dot red"></span>
+                            <span class="terminal-dot yellow"></span>
+                            <span class="terminal-dot green"></span>
+                            <h3 style="margin-left: 8px; font-size: 1rem;">Live Miner Console Stream</h3>
+                        </div>
+                        <div class="terminal-stats">
+                            <span class="badge-shares accepted">Accepted: <strong id="acceptedSharesVal">0</strong></span>
+                            <span class="badge-shares rejected">Rejected: <strong id="rejectedSharesVal">0</strong></span>
+                        </div>
                     </div>
-                    <div class="card-body">
-                        <div class="metric-value" id="coresVal">16 Cores</div>
-                        <div class="metric-sub" id="threadsHintVal">Target Utilization: 75%</div>
-                    </div>
-                    <div class="card-footer accent-purple">
-                        <span>Unified Memory: <strong>128 GB</strong></span>
+                    <div class="terminal-body" id="terminalFeed">
+                        <div class="terminal-line system">[SYSTEM] Connecting to live miner console feed...</div>
                     </div>
                 </div>
             </div>
 
-            <!-- Charts and Detailed Info -->
-            <div class="dashboard-rows">
-                <!-- Hashrate History Chart -->
-                <div class="chart-container glass-panel">
-                    <div class="panel-header">
-                        <h3>Hashrate Telemetry Timeline</h3>
-                        <span class="live-indicator"><span class="pulse"></span> LIVE</span>
+            <!-- EMBEDDED POOL ANALYTICS VIEW -->
+            <div id="poolView" style="display: none;">
+                <!-- Wallet Overview Cards -->
+                <div class="stats-grid">
+                    <div class="stat-card glass-panel">
+                        <div class="card-header">
+                            <span class="card-title">Pending Balance</span>
+                            <span class="card-icon">💰</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="metric-value" id="poolPendingVal">0.000000 XMR</div>
+                            <div class="metric-sub">Payout threshold: 0.003 XMR</div>
+                        </div>
+                        <div class="card-footer accent-green">
+                            <span>Status: <strong id="payoutStatusVal">Accumulating</strong></span>
+                        </div>
                     </div>
-                    <div class="canvas-wrapper">
-                        <canvas id="hashrateChart"></canvas>
+
+                    <div class="stat-card glass-panel">
+                        <div class="card-header">
+                            <span class="card-title">Total Paid Out</span>
+                            <span class="card-icon">🏦</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="metric-value" id="poolPaidVal">0.0000 XMR</div>
+                            <div class="metric-sub">Kraken Wallet Address</div>
+                        </div>
+                        <div class="card-footer accent-blue">
+                            <span>Kraken Monero Deposit</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card glass-panel">
+                        <div class="card-header">
+                            <span class="card-title">Hashes Submitted</span>
+                            <span class="card-icon">🔢</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="metric-value" id="poolHashesVal">0</div>
+                            <div class="metric-sub" id="poolLastShareVal">Last Share: --</div>
+                        </div>
+                        <div class="card-footer accent-purple">
+                            <span>Valid Cryptographic Proofs</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card glass-panel">
+                        <div class="card-header">
+                            <span class="card-title">MoneroOcean Pool</span>
+                            <span class="card-icon">🌊</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="metric-value" id="poolGlobalHashrate">-- MH/s</div>
+                            <div class="metric-sub" id="poolMinersCount">Active Pool Miners: --</div>
+                        </div>
+                        <div class="card-footer accent-orange">
+                            <span>Global Network Stream</span>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Controls & Thermal Config -->
-                <div class="controls-container glass-panel">
+                <!-- Active Pool Workers Table -->
+                <div class="glass-panel" style="margin-top: 1.5rem;">
                     <div class="panel-header">
-                        <h3>Thermal & Performance Controls</h3>
+                        <h3>Active Worker Rigs & Identifiers</h3>
+                        <span class="live-indicator"><span class="pulse"></span> LIVE POOL TELEMETRY</span>
                     </div>
-                    <div class="control-group">
-                        <label for="tempSlider">Thermal Throttle Threshold (°C):</label>
-                        <div class="slider-wrapper">
-                            <input type="range" id="tempSlider" min="65" max="95" value="85">
-                            <span id="sliderVal" class="slider-value">85°C</span>
-                        </div>
-                        <p class="control-help">Automatically throttles worker threads if Mac CPU temp exceeds this value.</p>
-                        <button id="saveTempBtn" class="btn-primary">Apply Thermal Limit</button>
+                    <div class="table-wrapper" style="overflow-x: auto; margin-top: 1rem;">
+                        <table class="pool-table" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.85rem;">
+                            <thead>
+                                <tr style="border-bottom: 1px solid var(--panel-border); color: var(--text-muted);">
+                                    <th style="padding: 12px;">Rig Identifier</th>
+                                    <th style="padding: 12px;">Live Hashrate</th>
+                                    <th style="padding: 12px;">10m Avg</th>
+                                    <th style="padding: 12px;">12h Avg</th>
+                                    <th style="padding: 12px;">Last Share Sent</th>
+                                    <th style="padding: 12px;">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="workersTableBody">
+                                <tr>
+                                    <td colspan="6" style="padding: 20px; text-align: center; color: var(--text-muted);">Loading MoneroOcean pool workers...</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
-
-                    <div class="control-group miner-actions">
-                        <label>Miner Power Controls:</label>
-                        <div class="btn-row">
-                            <button id="pauseMinerBtn" class="btn-secondary">⏸ Pause Miner</button>
-                            <button id="resumeMinerBtn" class="btn-success">▶ Resume Miner</button>
-                        </div>
-                    </div>
-
-                    <div class="status-summary-box">
-                        <div class="summary-item">
-                            <span>System Status:</span>
-                            <span class="badge-success" id="sysStatusBadge">Healthy</span>
-                        </div>
-                        <div class="summary-item">
-                            <span>XMRig Version:</span>
-                            <span id="xmrigVerVal">v6.22.2 (ARM64)</span>
-                        </div>
-                        <div class="summary-item">
-                            <span>Target Pool:</span>
-                            <span>gulf.moneroocean.stream:20128</span>
-                        </div>
-            <!-- Live Miner Console Terminal Feed -->
-            <div class="terminal-container glass-panel">
-                <div class="panel-header">
-                    <div class="terminal-title">
-                        <span class="terminal-dot red"></span>
-                        <span class="terminal-dot yellow"></span>
-                        <span class="terminal-dot green"></span>
-                        <h3 style="margin-left: 8px; font-size: 1rem;">Live Miner Console Stream</h3>
-                    </div>
-                    <div class="terminal-stats">
-                        <span class="badge-shares accepted">Accepted: <strong id="acceptedSharesVal">0</strong></span>
-                        <span class="badge-shares rejected">Rejected: <strong id="rejectedSharesVal">0</strong></span>
-                    </div>
-                </div>
-                <div class="terminal-body" id="terminalFeed">
-                    <div class="terminal-line system">[SYSTEM] Connecting to live miner console feed...</div>
                 </div>
             </div>
         </main>

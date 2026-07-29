@@ -302,6 +302,40 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    if (url === '/api/pool-details') {
+        const walletAddress = getWalletAddress();
+        if (!walletAddress) {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ error: 'No wallet configured' }));
+        }
+
+        const statsUrl = `https://api.moneroocean.stream/miner/${walletAddress}/stats`;
+        const identUrl = `https://api.moneroocean.stream/miner/${walletAddress}/identifiers`;
+        const poolStatsUrl = `https://api.moneroocean.stream/pool/stats`;
+
+        let minerStats = null;
+        let identifiers = null;
+        let poolStats = null;
+        let pending = 3;
+
+        const finishPool = () => {
+            if (--pending === 0) {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                    wallet: walletAddress,
+                    minerStats: minerStats?.data || null,
+                    identifiers: identifiers?.data || null,
+                    poolStats: poolStats?.data || null
+                }));
+            }
+        };
+
+        fetchJson(statsUrl, (err, data) => { minerStats = { err, data }; finishPool(); });
+        fetchJson(identUrl, (err, data) => { identifiers = { err, data }; finishPool(); });
+        fetchJson(poolStatsUrl, (err, data) => { poolStats = { err, data }; finishPool(); });
+        return;
+    }
+
     if (url === '/api/set-temp' && req.method === 'POST') {
         let body = '';
         let destroyed = false;

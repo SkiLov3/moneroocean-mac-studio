@@ -7,6 +7,8 @@ services:
     restart: unless-stopped
     extra_hosts:
       - "gulf.moneroocean.stream:205.172.58.170"
+      - "moneroocean.stream:104.21.39.74"
+      - "api.moneroocean.stream:104.21.39.74"
     volumes:
       - ./config.json:/app/config.json
       - ./xmrig.log:/app/xmrig.log
@@ -19,6 +21,10 @@ services:
       dockerfile: Dockerfile
     container_name: moneroocean_mac_studio_dashboard
     restart: unless-stopped
+    extra_hosts:
+      - "gulf.moneroocean.stream:205.172.58.170"
+      - "moneroocean.stream:104.21.39.74"
+      - "api.moneroocean.stream:104.21.39.74"
     volumes:
       - ./config.json:/app/config.json
       - ./xmrig.log:/app/xmrig.log:ro

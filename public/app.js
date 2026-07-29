@@ -266,25 +266,33 @@ async function fetchPoolDetails() {
 
         // Render Workers Table
         const tbody = document.getElementById('workersTableBody');
-        if (tbody && data.identifiers && Array.isArray(data.identifiers)) {
-            if (data.identifiers.length === 0) {
+        if (tbody && data.identifiers) {
+            let workers = [];
+            if (Array.isArray(data.identifiers)) {
+                workers = data.identifiers;
+            } else if (typeof data.identifiers === 'object') {
+                workers = Object.keys(data.identifiers).map(k => ({ identifier: k, ...data.identifiers[k] }));
+            }
+
+            if (workers.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="6" style="padding: 20px; text-align: center; color: var(--text-muted);">No active pool worker identifiers detected yet. Mining shares submit automatically.</td></tr>';
             } else {
-                tbody.innerHTML = data.identifiers.map(w => {
-                    const name = w.identifier || 'M4Max_MacBook';
-                    const poolHash = w.hash || 0;
-                    const hashNow = poolHash > 0 ? `${poolHash.toFixed(1)} H/s` : (currentHashrate > 0 ? `${currentHashrate.toFixed(1)} H/s (warming up)` : '0.0 H/s');
-                    const hash10m = (w.hash2 || 0).toFixed(1);
-                    const hash12h = (w.hash12 || 0).toFixed(1);
-                    const lastSec = w.lastSeen ? new Date(w.lastSeen * 1000).toLocaleTimeString() : 'Active';
+                tbody.innerHTML = workers.map(w => {
+                    const rigName = (typeof w === 'string') ? w : (w.identifier || w.name || 'M4Max_MacBook');
+                    const poolHash = (typeof w === 'object' && w.hash) ? w.hash : 0;
+                    const hashNow = poolHash > 0 ? `${poolHash.toFixed(1)} H/s` : (currentHashrate > 0 ? `${currentHashrate.toFixed(1)} H/s` : 'Active');
+                    const hash10m = (typeof w === 'object' && w.hash2) ? `${w.hash2.toFixed(1)} H/s` : '--';
+                    const hash12h = (typeof w === 'object' && w.hash12) ? `${w.hash12.toFixed(1)} H/s` : '--';
+                    const lastSec = (typeof w === 'object' && w.lastSeen) ? new Date(w.lastSeen * 1000).toLocaleTimeString() : 'Active';
+
                     return `
                         <tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
-                            <td style="padding: 12px; font-weight: 700; color: #fff;">${escapeHtml(name)}</td>
+                            <td style="padding: 12px; font-weight: 700; color: #fff;">${escapeHtml(rigName)}</td>
                             <td style="padding: 12px; color: var(--accent-cyan);">${hashNow}</td>
-                            <td style="padding: 12px;">${hash10m} H/s</td>
-                            <td style="padding: 12px;">${hash12h} H/s</td>
+                            <td style="padding: 12px;">${hash10m}</td>
+                            <td style="padding: 12px;">${hash12h}</td>
                             <td style="padding: 12px;">${lastSec}</td>
-                            <td style="padding: 12px;"><span class="badge-success">ACTIVE</span></td>
+                            <td style="padding: 12px;"><span class="badge-success">ONLINE</span></td>
                         </tr>
                     `;
                 }).join('');

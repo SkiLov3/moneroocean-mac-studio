@@ -1,0 +1,14 @@
+version: '3.8'
+
+services:
+  moneroocean-dashboard:
+    build: .
+    container_name: moneroocean_mac_studio_dashboard
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - XMRIG_API_URL=http://host.docker.internal:38080/1/summary
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

@@ -1,0 +1,34 @@
+#!/bin/bash
+# ==============================================================================
+# MoneroOcean Mac Studio — Native Apple Silicon Installer & Launch Script
+# ==============================================================================
+
+set -e
+
+echo "🍏 Initializing MoneroOcean Mac Studio Suite for Apple Silicon..."
+
+# Check macOS ARM64
+ARCH=$(uname -m)
+if [ "$ARCH" != "arm64" ]; then
+    echo "⚠️ Warning: Recommended architecture is arm64 (Apple Silicon). Detected: $ARCH"
+fi
+
+# Download XMRig macOS ARM64 binary if not present
+if [ ! -f "./xmrig" ]; then
+    echo "📦 Downloading XMRig v6.22.2 for macOS ARM64..."
+    curl -L -O https://github.com/xmrig/xmrig/releases/download/v6.22.2/xmrig-6.22.2-macos-arm64.tar.gz
+    tar -xzf xmrig-6.22.2-macos-arm64.tar.gz --strip-components=1
+    rm xmrig-6.22.2-macos-arm64.tar.gz
+fi
+
+chmod +x xmrig
+
+echo "🚀 Launching MoneroOcean Dashboard Server..."
+node server.js &
+SERVER_PID=$!
+
+echo "⚡ Starting XMRig Native Miner..."
+./xmrig
+
+# Cleanup on exit
+kill $SERVER_PID 2>/dev/null || true

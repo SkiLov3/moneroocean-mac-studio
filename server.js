@@ -76,10 +76,16 @@ const server = http.createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 
+    // Handle OPTIONS Preflight
+    if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+    }
+
     if (url === '/api/stats') {
         // Combined telemetry endpoint
         fetchJson(XMRIG_API_URL, (xmrigErr, xmrigData) => {
-            // Also fetch MoneroOcean Pool stats
             const https = require('https');
             https.get(MO_API_URL, (moRes) => {
                 let moDataRaw = '';
@@ -117,26 +123,42 @@ const server = http.createServer((req, res) => {
 
     if (url === '/api/set-temp' && req.method === 'POST') {
         let body = '';
-        req.on('data', chunk => body += chunk);
+        req.on('data', chunk => {
+            body += chunk;
+            if (body.length > 1e4) req.destroy(); // Prevent memory flooding payload
+        });
         req.on('end', () => {
             try {
                 const parsed = JSON.parse(body);
-                if (parsed.threshold) {
-                    maxTempThreshold = parseInt(parsed.threshold);
-                    console.log(`[CONFIG] Max temperature limit set to ${maxTempThreshold}°C`);
+                const val = parseInt(parsed.threshold, 10);
+                if (!isNaN(val) && val >= 50 && val <= 100) {
+                    maxTempThreshold = val;
+                    console.log(`[CONFIG] Max temperature limit updated to ${maxTempThreshold}°C`);
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ success: true, maxTempThreshold }));
+                } else {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: 'Threshold out of bounds (50-100°C)' }));
                 }
-                res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ success: true, maxTempThreshold }));
             } catch(e) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Invalid payload' }));
+                res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
             }
         });
         return;
     }
 
-    // Static File Server
-    let filePath = path.join(__dirname, 'public', url === '/' ? 'index.html' : url);
+    // Static File Server with Path Traversal Protection
+    const publicDir = path.join(__dirname, 'public');
+    const safeUrlPath = path.normalize(url.split('?')[0]).replace(/^(\.\.[\/\\])+/, '');
+    let filePath = path.join(publicDir, safeUrlPath === '/' ? 'index.html' : safeUrlPath);
+
+    if (!filePath.startsWith(publicDir)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
+        res.end('Access Denied');
+        return;
+    }
+
     const extname = path.extname(filePath);
     let contentType = 'text/html';
 

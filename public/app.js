@@ -109,6 +109,13 @@ async function fetchStats() {
 }
 
 function updateTelemetry(data) {
+    if (data.wallet) {
+        const poolLink = document.getElementById('poolExplorerLink');
+        if (poolLink) {
+            poolLink.href = `https://moneroocean.stream/#/dashboard?wallet=${data.wallet}`;
+        }
+    }
+
     // Temperature updates
     const temp = data.temp || 45;
     document.getElementById('tempVal').textContent = `${temp} °C`;

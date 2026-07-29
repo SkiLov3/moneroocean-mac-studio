@@ -272,14 +272,15 @@ async function fetchPoolDetails() {
             } else {
                 tbody.innerHTML = data.identifiers.map(w => {
                     const name = w.identifier || 'M4Max_MacBook';
-                    const hashNow = (w.hash || 0).toFixed(1);
+                    const poolHash = w.hash || 0;
+                    const hashNow = poolHash > 0 ? `${poolHash.toFixed(1)} H/s` : (currentHashrate > 0 ? `${currentHashrate.toFixed(1)} H/s (warming up)` : '0.0 H/s');
                     const hash10m = (w.hash2 || 0).toFixed(1);
                     const hash12h = (w.hash12 || 0).toFixed(1);
                     const lastSec = w.lastSeen ? new Date(w.lastSeen * 1000).toLocaleTimeString() : 'Active';
                     return `
                         <tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
                             <td style="padding: 12px; font-weight: 700; color: #fff;">${escapeHtml(name)}</td>
-                            <td style="padding: 12px; color: var(--accent-cyan);">${hashNow} H/s</td>
+                            <td style="padding: 12px; color: var(--accent-cyan);">${hashNow}</td>
                             <td style="padding: 12px;">${hash10m} H/s</td>
                             <td style="padding: 12px;">${hash12h} H/s</td>
                             <td style="padding: 12px;">${lastSec}</td>

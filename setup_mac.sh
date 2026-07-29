@@ -21,6 +21,12 @@ if [ ! -f "./xmrig" ]; then
     rm xmrig-6.22.2-macos-arm64.tar.gz
 fi
 
+# Ensure config.json exists
+if [ ! -f "./config.json" ] && [ -f "./config.json.example" ]; then
+    echo "📋 Creating config.json from template..."
+    cp config.json.example config.json
+fi
+
 chmod +x xmrig
 
 echo "🚀 Launching MoneroOcean Dashboard Server..."

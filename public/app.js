@@ -32,6 +32,24 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error(e);
         }
     });
+
+    document.getElementById('pauseMinerBtn')?.addEventListener('click', async () => {
+        try {
+            await fetch('/api/pause', { method: 'POST' });
+            fetchStats();
+        } catch (e) {
+            console.error('Failed to pause miner:', e);
+        }
+    });
+
+    document.getElementById('resumeMinerBtn')?.addEventListener('click', async () => {
+        try {
+            await fetch('/api/resume', { method: 'POST' });
+            fetchStats();
+        } catch (e) {
+            console.error('Failed to resume miner:', e);
+        }
+    });
 });
 
 function initChart() {

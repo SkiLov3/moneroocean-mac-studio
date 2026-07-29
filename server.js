@@ -121,6 +121,34 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    if (url === '/api/pause' && req.method === 'POST') {
+        const http = require('http');
+        const rpcReq = http.request('http://127.0.0.1:38080/1/pause', { method: 'POST' }, (rpcRes) => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true, status: 'paused' }));
+        });
+        rpcReq.on('error', () => {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Failed to reach miner API' }));
+        });
+        rpcReq.end();
+        return;
+    }
+
+    if (url === '/api/resume' && req.method === 'POST') {
+        const http = require('http');
+        const rpcReq = http.request('http://127.0.0.1:38080/1/resume', { method: 'POST' }, (rpcRes) => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true, status: 'resumed' }));
+        });
+        rpcReq.on('error', () => {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Failed to reach miner API' }));
+        });
+        rpcReq.end();
+        return;
+    }
+
     if (url === '/api/set-temp' && req.method === 'POST') {
         let body = '';
         req.on('data', chunk => {

@@ -347,6 +347,46 @@ input[type="range"] {
     transform: translateY(-2px);
 }
 
+.btn-row {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 0.4rem;
+}
+
+.btn-secondary {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    font-weight: 600;
+    padding: 0.6rem;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-secondary:hover {
+    background: rgba(255, 8, 68, 0.2);
+    border-color: #ff0844;
+}
+
+.btn-success {
+    flex: 1;
+    background: rgba(0, 205, 172, 0.15);
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    font-weight: 600;
+    padding: 0.6rem;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-success:hover {
+    background: rgba(0, 205, 172, 0.3);
+    transform: translateY(-1px);
+}
+
 .status-summary-box {
     background: rgba(0, 0, 0, 0.2);
     border-radius: 12px;

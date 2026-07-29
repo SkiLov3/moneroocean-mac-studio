@@ -33,8 +33,8 @@ echo "🚀 Launching MoneroOcean Dashboard Server..."
 node server.js &
 SERVER_PID=$!
 
-echo "⚡ Starting XMRig Native Miner..."
-./xmrig
+echo "⚡ Starting XMRig Native Miner (Preventing System Idle Sleep via caffeinate)..."
+caffeinate -i ./xmrig
 
 # Cleanup on exit
 kill $SERVER_PID 2>/dev/null || true

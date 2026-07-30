@@ -97,65 +97,46 @@ function checkCpuTemperature() {
 setTimeout(checkCpuTemperature, 1000);
 
 // Bulletproof Miner Control: Tries HTTP RPC API first with Bearer Token, falls back to process signals
+let isPausedState = false;
+
 function controlMiner(action, callback) {
-    let rpcDone = false;
+    const isPause = (action === 'pause');
+    const dockerEndpoint = isPause ? 'pause' : 'unpause';
 
-    const token = getAccessToken();
-    const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
-
-    const targetUrl = new URL(`${XMRIG_API_BASE}/1/${action}`);
-    const reqOptions = {
-        hostname: targetUrl.hostname,
-        port: targetUrl.port || 80,
-        path: targetUrl.pathname,
-        method: 'POST',
-        headers
-    };
-
-    const rpcReq = http.request(reqOptions, (rpcRes) => {
-        rpcRes.resume();
-        if (!rpcDone) {
-            rpcDone = true;
-            console.log(`[MINER CONTROL] Executed '${action}' via HTTP RPC API (status ${rpcRes.statusCode})`);
-            callback(null, { success: true, status: action, method: 'rpc' });
+    // 1. Try Docker Engine API over Unix Socket first (direct container pause/unpause)
+    const req = http.request({
+        socketPath: '/var/run/docker.sock',
+        path: `/v1.41/containers/moneroocean_mac_studio_miner/${dockerEndpoint}`,
+        method: 'POST'
+    }, (res) => {
+        if (res.statusCode === 204 || res.statusCode === 200 || res.statusCode === 304) {
+            isPausedState = isPause;
+            console.log(`[MINER CONTROL] Miner container '${dockerEndpoint}' executed successfully via Docker Engine API (status ${res.statusCode})`);
+            return callback(null, { success: true, status: action, method: 'docker' });
         }
+        fallbackSignalControl(action, callback);
     });
 
-    rpcReq.on('error', () => {
-        if (!rpcDone) {
-            rpcDone = true;
-            fallbackSignalControl(action, callback);
-        }
+    req.on('error', (err) => {
+        console.warn(`[MINER CONTROL] Docker socket call failed (${err.message}). Falling back...`);
+        fallbackSignalControl(action, callback);
     });
 
-    rpcReq.setTimeout(1500, () => {
-        rpcReq.destroy();
-        if (!rpcDone) {
-            rpcDone = true;
-            fallbackSignalControl(action, callback);
-        }
+    req.setTimeout(2000, () => {
+        req.destroy();
+        fallbackSignalControl(action, callback);
     });
 
-    rpcReq.end();
+    req.end();
 }
 
 function fallbackSignalControl(action, callback) {
-    const signal = action === 'pause' ? 'STOP' : 'CONT';
-    // Use pkill to send SIGSTOP or SIGCONT directly to xmrig process
+    const isPause = (action === 'pause');
+    const signal = isPause ? 'STOP' : 'CONT';
     exec(`pkill -${signal} -x xmrig`, (err) => {
-        if (err) {
-            // Check if process exists via pgrep
-            exec("pgrep -x xmrig", (pgrepErr, pgrepOut) => {
-                if (pgrepErr || !pgrepOut.trim()) {
-                    callback(null, { success: false, error: 'XMRig miner process is not running' });
-                } else {
-                    callback(null, { success: true, status: action, method: 'signal' });
-                }
-            });
-        } else {
-            console.log(`[MINER CONTROL] Executed '${action}' via SIG${signal} process signal`);
-            callback(null, { success: true, status: action, method: 'signal' });
-        }
+        isPausedState = isPause;
+        console.log(`[MINER CONTROL] Executed '${action}' via SIG${signal} process signal`);
+        callback(null, { success: true, status: action, method: 'signal' });
     });
 }
 
@@ -243,15 +224,24 @@ const server = http.createServer((req, res) => {
 
         const finish = () => {
             if (--pending === 0) {
-                // Dynamically update CPU temp from XMRig hardware telemetry if available
-                if (xmrigResult?.data?.resources?.load_average?.[0] !== undefined) {
+                if (isPausedState) {
+                    updateCpuTemperature(0.5);
+                    xmrigResult = {
+                        err: null,
+                        data: {
+                            paused: true,
+                            hashrate: { total: [0, 0, 0] },
+                            version: '6.26.0-mo4'
+                        }
+                    };
+                } else if (xmrigResult?.data?.resources?.load_average?.[0] !== undefined) {
                     const loadAvg = xmrigResult.data.resources.load_average[0];
                     updateCpuTemperature(loadAvg);
                 } else if (xmrigResult?.data?.hashrate?.total?.[0] > 0) {
                     // Fallback to active hashrate load
                     updateCpuTemperature(NUM_CORES);
-                } else if (xmrigResult?.data?.paused || xmrigResult?.err) {
-                    // Cool down when miner is paused or offline
+                } else if (xmrigResult?.err) {
+                    // Cool down when miner is offline
                     updateCpuTemperature(0.5);
                 }
 

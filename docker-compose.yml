@@ -21,6 +21,7 @@ services:
       dockerfile: Dockerfile
     container_name: moneroocean_mac_studio_dashboard
     restart: unless-stopped
+    user: root
     extra_hosts:
       - "gulf.moneroocean.stream:205.172.58.170"
       - "moneroocean.stream:104.21.39.74"
@@ -28,6 +29,7 @@ services:
     volumes:
       - ./config.json:/app/config.json
       - ./xmrig.log:/app/xmrig.log:ro
+      - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "3000:3000"
     environment:
